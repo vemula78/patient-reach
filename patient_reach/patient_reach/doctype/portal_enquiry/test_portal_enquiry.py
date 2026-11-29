@@ -12,7 +12,7 @@ here. The tests touch the database themselves and roll back at the end.
 from unittest.mock import MagicMock, patch
 
 import frappe
-from frappe.model.workflow import WorkflowTransitionError, apply_workflow
+from frappe.model.workflow import WorkflowTransitionError, apply_workflow, get_transitions
 from frappe.tests import UnitTestCase
 
 from patient_reach.patches.v1_14.create_portal_enquiry_workflow import execute as create_workflow
@@ -356,7 +356,7 @@ class TestPortalEnquiry(UnitTestCase):
 		self.assertEqual(frappe.get_list("Portal Enquiry"), [])
 		# and staff can act on it again
 		frappe.set_user(self.staff)
-		self.assertIn("Respond", [t.action for t in frappe.get_transitions(doc)])
+		self.assertIn("Respond", [t.action for t in get_transitions(doc)])
 
 	def test_a_patient_cannot_name_a_doctor_on_their_own_enquiry(self):
 		frappe.set_user(self.portal_a)
