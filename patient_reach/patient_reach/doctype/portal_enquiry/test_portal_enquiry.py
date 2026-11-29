@@ -339,7 +339,7 @@ class TestPortalEnquiry(UnitTestCase):
 		other = self._forward(self._raise(self.portal_a, "Forwarded to doctor Y"), self.doctor_y)
 		unforwarded = self._raise(self.portal_a, "Not forwarded to anyone")
 		frappe.set_user(self.doctor_x)
-		seen = {r.name for r in frappe.get_list("Portal Enquiry", pluck="name")}
+		seen = set(frappe.get_list("Portal Enquiry", pluck="name"))
 		self.assertEqual(seen, {mine.name})
 		self.assertTrue(frappe.has_permission("Portal Enquiry", "read", mine))
 		self.assertFalse(frappe.has_permission("Portal Enquiry", "read", other))

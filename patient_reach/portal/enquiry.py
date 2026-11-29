@@ -154,13 +154,17 @@ def query_conditions(user=None):
     return ""
 
 
-def has_permission(doc, user=None, permission_type=None):
+def has_permission(doc, ptype=None, user=None, **kwargs):
     """Frappe treats any falsy return from this hook as a denial (it can only deny, never grant),
-    so everyone but a restricted Doctor must get True, not None."""
+    so everyone but a restricted Doctor must get True, not None. The not-yet-referred rule applies
+    to reading only: a doctor's own Send Back is checked for write against the state it moves the
+    enquiry to, and must not be refused for that."""
     user = user or frappe.session.user
-    if _forwarded_doctor_only(user) and (
-        doc.get("forwarded_to") != user or doc.get("workflow_state") in NOT_YET_REFERRED
-    ):
+    if not _forwarded_doctor_only(user):
+        return True
+    if doc.get("forwarded_to") != user:
+        return False
+    if ptype in (None, "read", "select") and doc.get("workflow_state") in NOT_YET_REFERRED:
         return False
     return True
 
