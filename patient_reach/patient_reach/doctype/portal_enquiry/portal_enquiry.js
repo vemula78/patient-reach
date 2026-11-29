@@ -29,7 +29,9 @@ frappe.ui.form.on("Portal Enquiry", {
 				primary_action(values) {
 					chosen = true;
 					d.hide();
-					frm.set_value("forwarded_to", values.doctor).then(resolve);
+					// apply_workflow reloads the document from the database, so the name must be
+					// saved before the action runs.
+					frm.set_value("forwarded_to", values.doctor).then(() => frm.save()).then(resolve, reject);
 				},
 			});
 			d.onhide = () => setTimeout(() => { if (!chosen) reject(); }, 0);

@@ -15,6 +15,9 @@ GENDERS = ("Male", "Female", "Other")
 PATIENT_ID_RE = re.compile(r"^[A-Z0-9][A-Z0-9/-]{2,19}$")
 # A Doctor who holds none of these sees only the enquiries forwarded to them.
 UNRESTRICTED_ROLES = {"System Manager", "Staff", "Volunteer"}
+# The name is saved a moment before the "Refer to Doctor" action runs, so a doctor must not see an
+# enquiry that staff have not yet actually referred.
+NOT_YET_REFERRED = ("Draft", "Reviewed by Volunteer", "Reviewed by Staff")
 
 
 def _clean(value, low, high, label):
@@ -143,7 +146,11 @@ def query_conditions(user=None):
     all; a patient is held to their own by the doctype's if_owner permission."""
     user = user or frappe.session.user
     if _forwarded_doctor_only(user):
-        return f"`tabPortal Enquiry`.`forwarded_to` = {frappe.db.escape(user)}"
+        states = ", ".join(frappe.db.escape(x) for x in NOT_YET_REFERRED)
+        return (
+            f"(`tabPortal Enquiry`.`forwarded_to` = {frappe.db.escape(user)}"
+            f" and `tabPortal Enquiry`.`workflow_state` not in ({states}))"
+        )
     return ""
 
 
@@ -151,7 +158,9 @@ def has_permission(doc, user=None, permission_type=None):
     """Frappe treats any falsy return from this hook as a denial (it can only deny, never grant),
     so everyone but a restricted Doctor must get True, not None."""
     user = user or frappe.session.user
-    if _forwarded_doctor_only(user) and doc.get("forwarded_to") != user:
+    if _forwarded_doctor_only(user) and (
+        doc.get("forwarded_to") != user or doc.get("workflow_state") in NOT_YET_REFERRED
+    ):
         return False
     return True
 

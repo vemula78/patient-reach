@@ -315,6 +315,7 @@ class TestPortalEnquiry(UnitTestCase):
 		frappe.set_user(self.staff)
 		doc = apply_workflow(doc, "Review")
 		doc.forwarded_to = doctor
+		doc.save()  # the desk saves the name first: apply_workflow reloads the document from the database
 		return apply_workflow(doc, "Refer to Doctor")
 
 	def test_referring_to_a_doctor_needs_a_named_doctor(self):
@@ -323,6 +324,15 @@ class TestPortalEnquiry(UnitTestCase):
 		doc = apply_workflow(doc, "Review")
 		with self.assertRaises(frappe.ValidationError):
 			apply_workflow(doc, "Refer to Doctor")
+
+	def test_a_doctor_does_not_see_it_between_the_name_being_saved_and_the_referral(self):
+		doc = self._raise(self.portal_a)
+		frappe.set_user(self.staff)
+		doc = apply_workflow(doc, "Review")
+		doc.forwarded_to = self.doctor_x
+		doc.save()
+		frappe.set_user(self.doctor_x)
+		self.assertEqual(frappe.get_list("Portal Enquiry"), [])
 
 	def test_a_doctor_sees_only_the_enquiries_forwarded_to_them(self):
 		mine = self._forward(self._raise(self.portal_a, "Forwarded to doctor X"), self.doctor_x)

@@ -14,6 +14,7 @@ from frappe.model.document import Document
 PORTAL_ROLE = "Patient Portal User"
 FIRST_STATE = "Draft"  # shown to the patient as "Received"
 DOCTOR_STATES = ("Reviewed by Doctor", "Responded By Doctor")
+REFERRING_STATES = ("Reviewed by Volunteer", "Reviewed by Staff")  # "Refer to Doctor" starts here
 
 
 def _is_patient():
@@ -59,7 +60,7 @@ class PortalEnquiry(Document):
 		takes the name off, which is what hides it from that doctor again."""
 		before = self.get_doc_before_save()
 		before_state = before.workflow_state if before else None
-		if self.workflow_state == "Reviewed by Doctor" and before_state != "Reviewed by Doctor":
+		if self.workflow_state == "Reviewed by Doctor" and before_state in REFERRING_STATES:
 			if not self.forwarded_to:
 				frappe.throw("Choose the doctor this enquiry is being forwarded to.")
 			if "Doctor" not in frappe.get_roles(self.forwarded_to):
