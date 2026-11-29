@@ -148,10 +148,12 @@ def query_conditions(user=None):
 
 
 def has_permission(doc, user=None, permission_type=None):
+    """Frappe treats any falsy return from this hook as a denial (it can only deny, never grant),
+    so everyone but a restricted Doctor must get True, not None."""
     user = user or frappe.session.user
     if _forwarded_doctor_only(user) and doc.get("forwarded_to") != user:
         return False
-    return None
+    return True
 
 
 @frappe.whitelist()
