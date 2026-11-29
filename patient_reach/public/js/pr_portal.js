@@ -2,19 +2,19 @@
   const $ = (id) => document.getElementById(id);
 
   // POST to a whitelisted method; always resolves {ok, data} or {ok:false, error}.
+  // A FormData body (a file upload) carries its own Content-Type, so none is set for it.
   window.prCall = async function (method, args) {
     const token = (window.frappe && frappe.csrf_token) || "";
+    const isForm = args instanceof FormData;
+    const headers = { Accept: "application/json", "X-Frappe-CSRF-Token": token };
+    if (!isForm) headers["Content-Type"] = "application/json";
     let res;
     try {
       res = await fetch("/api/method/" + method, {
         method: "POST",
         credentials: "same-origin",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          "X-Frappe-CSRF-Token": token,
-        },
-        body: JSON.stringify(args || {}),
+        headers: headers,
+        body: isForm ? args : JSON.stringify(args || {}),
       });
     } catch (e) {
       return { ok: false, error: "Network problem. Please check your connection and try again." };
@@ -41,6 +41,7 @@
     else alert("Could not log out. Please refresh the page and try again.");
   });
 
+  window.prUpload = window.prCall;
   window.prSetMsg = function (text, kind) {
     const el = $("pr-msg");
     if (!el) return;

@@ -16,10 +16,19 @@ from frappe.model.workflow import WorkflowTransitionError, apply_workflow
 from frappe.tests import UnitTestCase
 
 from patient_reach.patches.v1_14.create_portal_enquiry_workflow import execute as create_workflow
+from patient_reach.patches.v1_17.portal_enquiry_send_back import execute as send_back
 from patient_reach.portal import auth
 from patient_reach.portal.enquiry import create_enquiry
 
 MOBILE_A, MOBILE_B = "9876500001", "9876500002"
+DEPARTMENT = "Test Cardiology"
+PATIENT = {
+	"patient_name": "Test Patient",
+	"patient_age": 54,
+	"patient_gender": "Male",
+	"department": DEPARTMENT,
+	"has_hospital_patient_id": "No",
+}
 OTP = "654321"
 
 
@@ -148,9 +157,14 @@ class TestPortalEnquiry(UnitTestCase):
 	def setUpClass(cls):
 		super().setUpClass()
 		create_workflow()
+		send_back()
+		if not frappe.db.exists("Medical Department", DEPARTMENT):
+			frappe.get_doc({"doctype": "Medical Department", "department": DEPARTMENT}).insert()
 		cls.portal_a = cls._user("portal.a@example.test", MOBILE_A, auth.ROLE)
 		cls.portal_b = cls._user("portal.b@example.test", MOBILE_B, auth.ROLE)
 		cls.staff = cls._user("portal.staff@example.test", None, "Staff")
+		cls.doctor_x = cls._user("portal.doctor.x@example.test", None, "Doctor")
+		cls.doctor_y = cls._user("portal.doctor.y@example.test", None, "Doctor")
 
 	@classmethod
 	def tearDownClass(cls):
@@ -179,14 +193,14 @@ class TestPortalEnquiry(UnitTestCase):
 		frappe.set_user("Administrator")
 		frappe.db.delete("Portal Enquiry")
 
-	def _raise(self, user, subject="Appointment query", details="When can I get an appointment?"):
+	def _raise(self, user, subject="Appointment query", details="When can I get an appointment?", **over):
 		frappe.set_user(user)
-		return frappe.get_doc("Portal Enquiry", create_enquiry(subject, details)["name"])
+		return frappe.get_doc("Portal Enquiry", create_enquiry(subject, details, **{**PATIENT, **over})["name"])
 
 	def test_guest_cannot_raise_an_enquiry(self):
 		frappe.set_user("Guest")
 		with self.assertRaises(frappe.PermissionError):
-			create_enquiry("Appointment query", "When can I get an appointment?")
+			create_enquiry("Appointment query", "When can I get an appointment?", **PATIENT)
 
 	def test_enquiry_is_owned_by_the_session_user_and_starts_as_draft(self):
 		doc = self._raise(self.portal_a)
@@ -200,13 +214,13 @@ class TestPortalEnquiry(UnitTestCase):
 		self.assertNotIn("<", doc.subject + doc.details)
 		frappe.set_user(self.portal_a)
 		with self.assertRaises(frappe.ValidationError):
-			create_enquiry("ok", "too short")
+			create_enquiry("ok", "too short", **PATIENT)
 
 	def test_a_sixth_enquiry_in_an_hour_is_refused(self):
 		for i in range(5):
 			self._raise(self.portal_a, f"Enquiry number {i}")
 		with self.assertRaises(frappe.ValidationError):
-			create_enquiry("One more enquiry", "This is the sixth one this hour")
+			create_enquiry("One more enquiry", "This is the sixth one this hour", **PATIENT)
 
 	def test_a_portal_user_reads_only_their_own_enquiry_and_cannot_edit_it(self):
 		doc = self._raise(self.portal_a)
@@ -246,6 +260,11 @@ class TestPortalEnquiry(UnitTestCase):
 				"enquirer": self.portal_b,
 				"workflow_state": "Responded By Doctor",
 				"enquirer_name": "Someone Else",
+				"patient_name": "Test Patient",
+				"patient_age": 40,
+				"patient_gender": "Female",
+				"department": DEPARTMENT,
+				"has_hospital_patient_id": "No",
 				"subject": "Forged subject here",
 				"details": "A forged enquiry body of text",
 				"responses": [{"response": "The hospital says everything is fine"}],
@@ -268,3 +287,72 @@ class TestPortalEnquiry(UnitTestCase):
 
 		for state, _style, _role in STATES:
 			self.assertIn(state, STATUS_MAP, f"patient page has no wording for {state}")
+
+
+	def test_the_patient_details_are_required_and_checked(self):
+		frappe.set_user(self.portal_a)
+		for bad in (
+			{"patient_name": ""},
+			{"patient_age": ""},
+			{"patient_age": 121},
+			{"patient_gender": "Unknown"},
+			{"department": "No Such Department"},
+			{"has_hospital_patient_id": None},
+			{"email_id": "not-an-email"},
+		):
+			with self.assertRaises(frappe.ValidationError, msg=str(bad)):
+				create_enquiry("Appointment query", "When can I get an appointment?", **{**PATIENT, **bad})
+
+	def test_a_patient_id_is_required_only_when_the_patient_has_one(self):
+		frappe.set_user(self.portal_a)
+		with self.assertRaises(frappe.ValidationError):
+			create_enquiry("Appointment query", "When can I get an appointment?", **{**PATIENT, "has_hospital_patient_id": "Yes"})
+		doc = self._raise(self.portal_a, has_hospital_patient_id="Yes", hospital_patient_id=" ws1234567 ")
+		self.assertEqual(doc.hospital_patient_id, "WS1234567")
+		self.assertIsNone(self._raise(self.portal_a, email_id=None).hospital_patient_id)
+
+	def _forward(self, doc, doctor):
+		frappe.set_user(self.staff)
+		doc = apply_workflow(doc, "Review")
+		doc.forwarded_to = doctor
+		return apply_workflow(doc, "Refer to Doctor")
+
+	def test_referring_to_a_doctor_needs_a_named_doctor(self):
+		doc = self._raise(self.portal_a)
+		frappe.set_user(self.staff)
+		doc = apply_workflow(doc, "Review")
+		with self.assertRaises(frappe.ValidationError):
+			apply_workflow(doc, "Refer to Doctor")
+
+	def test_a_doctor_sees_only_the_enquiries_forwarded_to_them(self):
+		mine = self._forward(self._raise(self.portal_a, "Forwarded to doctor X"), self.doctor_x)
+		other = self._forward(self._raise(self.portal_a, "Forwarded to doctor Y"), self.doctor_y)
+		unforwarded = self._raise(self.portal_a, "Not forwarded to anyone")
+		frappe.set_user(self.doctor_x)
+		seen = {r.name for r in frappe.get_list("Portal Enquiry", pluck="name")}
+		self.assertEqual(seen, {mine.name})
+		self.assertTrue(frappe.has_permission("Portal Enquiry", "read", mine))
+		self.assertFalse(frappe.has_permission("Portal Enquiry", "read", other))
+		self.assertFalse(frappe.has_permission("Portal Enquiry", "read", unforwarded))
+		frappe.set_user(self.staff)
+		self.assertEqual(len(frappe.get_list("Portal Enquiry")), 3)
+
+	def test_a_doctor_sends_it_back_to_staff_and_loses_sight_of_it(self):
+		doc = self._forward(self._raise(self.portal_a), self.doctor_x)
+		frappe.set_user(self.doctor_x)
+		doc = apply_workflow(doc, "Send Back")
+		self.assertEqual(doc.workflow_state, "Reviewed by Staff")
+		self.assertIsNone(doc.forwarded_to)
+		self.assertEqual(frappe.get_list("Portal Enquiry"), [])
+		# and staff can act on it again
+		frappe.set_user(self.staff)
+		self.assertIn("Respond", [t.action for t in frappe.get_transitions(doc)])
+
+	def test_a_patient_cannot_name_a_doctor_on_their_own_enquiry(self):
+		frappe.set_user(self.portal_a)
+		doc = frappe.get_doc(
+			{"doctype": "Portal Enquiry", "subject": "Trying to forward it", "details": "A body of text here",
+			 "forwarded_to": self.doctor_x, **PATIENT}
+		)
+		doc.insert()
+		self.assertIsNone(doc.forwarded_to)

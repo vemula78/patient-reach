@@ -140,6 +140,15 @@ app_include_js = _versioned("js/patient_quick_entry.js")
 # 	"Event": "frappe.desk.doctype.event.event.has_permission",
 # }
 
+# A Doctor sees only the Portal Enquiries forwarded to them (29-Nov-2026).
+permission_query_conditions = {
+	"Portal Enquiry": "patient_reach.portal.enquiry.query_conditions",
+}
+
+has_permission = {
+	"Portal Enquiry": "patient_reach.portal.enquiry.has_permission",
+}
+
 # DocType Class
 # ---------------
 # Override standard doctype classes

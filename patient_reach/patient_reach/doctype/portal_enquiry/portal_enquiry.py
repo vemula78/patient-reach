@@ -13,6 +13,7 @@ from frappe.model.document import Document
 
 PORTAL_ROLE = "Patient Portal User"
 FIRST_STATE = "Draft"  # shown to the patient as "Received"
+DOCTOR_STATES = ("Reviewed by Doctor", "Responded By Doctor")
 
 
 def _is_patient():
@@ -29,6 +30,7 @@ class PortalEnquiry(Document):
 			self.enquirer = frappe.session.user
 			self.workflow_state = FIRST_STATE
 			self.nodal_centre = None
+			self.forwarded_to = None
 			self.enquirer_name = None
 			self.mobile_no = None
 			self.set("responses", [])
@@ -46,6 +48,21 @@ class PortalEnquiry(Document):
 	def validate(self):
 		if _is_patient() and self.enquirer != frappe.session.user:
 			frappe.throw("Invalid enquirer")
+		self._check_forwarding()
 		for row in self.get("responses"):
 			row.responding_date = row.responding_date or frappe.utils.today()
 			row.responder = row.responder or frappe.session.user
+
+	def _check_forwarding(self):
+		"""A doctor sees only the enquiries forwarded to them (see portal.enquiry.query_conditions),
+		so an enquiry cannot sit with the doctor without a name on it, and sending it back to staff
+		takes the name off, which is what hides it from that doctor again."""
+		before = self.get_doc_before_save()
+		before_state = before.workflow_state if before else None
+		if self.workflow_state == "Reviewed by Doctor" and before_state != "Reviewed by Doctor":
+			if not self.forwarded_to:
+				frappe.throw("Choose the doctor this enquiry is being forwarded to.")
+			if "Doctor" not in frappe.get_roles(self.forwarded_to):
+				frappe.throw("{0} does not hold the Doctor role.".format(self.forwarded_to))
+		if self.workflow_state == "Reviewed by Staff" and before_state in DOCTOR_STATES:
+			self.forwarded_to = None

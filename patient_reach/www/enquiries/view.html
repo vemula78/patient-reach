@@ -19,7 +19,9 @@
       <span class="pr-badge pr-{{ enquiry.status.tone }}">{{ enquiry.status.label }}</span>
     </div>
     <p class="pr-muted">{{ enquiry.status.message }}</p>
+    {% if enquiry.patient %}<p class="pr-muted">Patient: {{ enquiry.patient }}{% if enquiry.department %} &middot; {{ enquiry.department }}{% endif %}</p>{% endif %}
     <div class="pr-text">{{ enquiry.details }}</div>
+    {% if enquiry.report %}<p class="pr-muted">Report attached: <a href="{{ enquiry.report }}">view</a></p>{% endif %}
   </div>
 
   <div class="pr-section">

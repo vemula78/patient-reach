@@ -11,12 +11,51 @@
   <div class="pr-card">
     <div id="pr-msg" class="pr-msg" role="alert"></div>
     <form id="pr-enquiry-form" novalidate>
+      <label for="pr-patient-name">Patient name</label>
+      <input id="pr-patient-name" type="text" maxlength="60" autocomplete="name" placeholder="Name of the patient" required>
+
+      <label for="pr-age">Age (years)</label>
+      <input id="pr-age" type="number" inputmode="numeric" min="0" max="120" required>
+
+      <label for="pr-gender">Gender</label>
+      <select id="pr-gender" required>
+        <option value="">Select</option>
+        <option>Male</option>
+        <option>Female</option>
+        <option>Other</option>
+      </select>
+
+      <label for="pr-department">Department</label>
+      <select id="pr-department" required>
+        <option value="">Select the department your enquiry is about</option>
+        {% for d in departments %}<option>{{ d }}</option>{% endfor %}
+      </select>
+
+      <label for="pr-has-id">Do you have a Patient ID given by the hospital?</label>
+      <select id="pr-has-id" required>
+        <option value="">Select</option>
+        <option>Yes</option>
+        <option>No</option>
+      </select>
+
+      <div id="pr-id-wrap" hidden>
+        <label for="pr-patient-id">Patient ID</label>
+        <input id="pr-patient-id" type="text" maxlength="20" autocapitalize="characters" placeholder="As on your hospital card">
+      </div>
+
+      <label for="pr-email">Email ID (optional)</label>
+      <input id="pr-email" type="email" maxlength="140" autocomplete="email" placeholder="you@example.com">
+
       <label for="pr-subject">Subject</label>
       <input id="pr-subject" type="text" maxlength="140" placeholder="Briefly, what is your enquiry about?" required>
 
-      <label for="pr-details">Details</label>
-      <textarea id="pr-details" maxlength="2000" placeholder="Please describe your enquiry" required></textarea>
+      <label for="pr-details">Problem description</label>
+      <textarea id="pr-details" maxlength="2000" placeholder="Please describe your problem or enquiry" required></textarea>
       <div class="pr-count"><span id="pr-count">0</span> / 2000</div>
+
+      <label for="pr-report">Attach a report, if any (optional)</label>
+      <input id="pr-report" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">
+      <p class="pr-muted">PDF, JPG or PNG, up to 5 MB.</p>
       <p class="pr-muted">Please do not include Aadhaar numbers, bank or payment details.</p>
 
       <button id="pr-submit" class="pr-btn pr-btn-block" type="submit">Submit enquiry</button>
@@ -29,19 +68,41 @@
 <script>
 frappe.ready(function () {
   const $ = (id) => document.getElementById(id);
+  $("pr-has-id").addEventListener("change", function () { $("pr-id-wrap").hidden = this.value !== "Yes"; });
   $("pr-details").addEventListener("input", function () { $("pr-count").textContent = this.value.length; });
 
   $("pr-enquiry-form").addEventListener("submit", async function (e) {
     e.preventDefault();
     prSetMsg("");
-    const subject = $("pr-subject").value.trim();
-    const details = $("pr-details").value.trim();
-    if (subject.length < 3) return prSetMsg("Please enter a subject.");
-    if (details.length < 10) return prSetMsg("Please add a few more details (at least 10 characters).");
+    const v = (id) => $(id).value.trim();
+    const hasId = v("pr-has-id");
+    if (v("pr-patient-name").length < 2) return prSetMsg("Please enter the patient's name.");
+    const age = v("pr-age");
+    if (age === "" || Number(age) < 0 || Number(age) > 120) return prSetMsg("Please enter the patient's age in years.");
+    if (!v("pr-gender")) return prSetMsg("Please choose the patient's gender.");
+    if (!v("pr-department")) return prSetMsg("Please choose a department.");
+    if (!hasId) return prSetMsg("Please say whether you have a Patient ID given by the hospital.");
+    if (hasId === "Yes" && !v("pr-patient-id")) return prSetMsg("Please enter your Patient ID.");
+    if (v("pr-subject").length < 3) return prSetMsg("Please enter a subject.");
+    if (v("pr-details").length < 10) return prSetMsg("Please add a few more details (at least 10 characters).");
+    const file = $("pr-report").files[0];
+    if (file && file.size > 5 * 1024 * 1024) return prSetMsg("The report must be 5 MB or smaller.");
+
+    const fd = new FormData();
+    fd.append("patient_name", v("pr-patient-name"));
+    fd.append("patient_age", age);
+    fd.append("patient_gender", v("pr-gender"));
+    fd.append("department", v("pr-department"));
+    fd.append("has_hospital_patient_id", hasId);
+    if (hasId === "Yes") fd.append("hospital_patient_id", v("pr-patient-id"));
+    fd.append("email_id", v("pr-email"));
+    fd.append("subject", v("pr-subject"));
+    fd.append("details", v("pr-details"));
+    if (file) fd.append("report", file);
 
     const btn = $("pr-submit");
     btn.disabled = true;
-    const r = await prCall("patient_reach.portal.enquiry.create_enquiry", { subject: subject, details: details });
+    const r = await prUpload("patient_reach.portal.enquiry.create_enquiry", fd);
     if (!r.ok) {
       btn.disabled = false;
       if (r.status === 401 || r.status === 403) { window.location.href = "/portal-login"; return; }

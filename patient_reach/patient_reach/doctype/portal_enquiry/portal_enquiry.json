@@ -13,12 +13,103 @@
   "mobile_no",
   "nodal_centre",
   "workflow_state",
+  "forwarded_to",
+  "patient_section",
+  "patient_name",
+  "patient_age",
+  "patient_gender",
+  "department",
+  "has_hospital_patient_id",
+  "hospital_patient_id",
+  "email_id",
+  "enquiry_section",
   "subject",
   "details",
+  "report",
   "responses_section",
   "responses"
  ],
  "fields": [
+  {
+   "fieldname": "forwarded_to",
+   "fieldtype": "Link",
+   "label": "Forwarded to (Doctor)",
+   "options": "User",
+   "no_copy": 1,
+   "in_standard_filter": 1,
+   "description": "Set when the enquiry is referred to a doctor. Only that doctor can see it."
+  },
+  {
+   "fieldname": "patient_section",
+   "fieldtype": "Section Break",
+   "label": "Patient"
+  },
+  {
+   "fieldname": "patient_name",
+   "fieldtype": "Data",
+   "label": "Patient Name",
+   "reqd": 1,
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "patient_age",
+   "fieldtype": "Int",
+   "label": "Age",
+   "reqd": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "patient_gender",
+   "fieldtype": "Select",
+   "label": "Gender",
+   "options": "\nMale\nFemale\nOther",
+   "reqd": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "department",
+   "fieldtype": "Link",
+   "label": "Department",
+   "options": "Medical Department",
+   "reqd": 1,
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "has_hospital_patient_id",
+   "fieldtype": "Select",
+   "label": "Has a Patient ID given by the hospital",
+   "options": "\nYes\nNo",
+   "reqd": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "hospital_patient_id",
+   "fieldtype": "Data",
+   "label": "Hospital Patient ID",
+   "read_only": 1,
+   "mandatory_depends_on": "eval:doc.has_hospital_patient_id=='Yes'",
+   "depends_on": "eval:doc.has_hospital_patient_id=='Yes'"
+  },
+  {
+   "fieldname": "email_id",
+   "fieldtype": "Data",
+   "label": "Email ID",
+   "options": "Email",
+   "read_only": 1
+  },
+  {
+   "fieldname": "enquiry_section",
+   "fieldtype": "Section Break",
+   "label": "Enquiry"
+  },
+  {
+   "fieldname": "report",
+   "fieldtype": "Attach",
+   "label": "Report",
+   "read_only": 1
+  },
   {
    "fieldname": "enquirer",
    "fieldtype": "Link",
@@ -59,8 +150,9 @@
   {
    "fieldname": "details",
    "fieldtype": "Small Text",
-   "label": "Details",
-   "read_only": 1
+   "label": "Problem Description",
+   "read_only": 1,
+   "reqd": 1
   },
   {
    "fieldname": "basic_details_section",
@@ -95,7 +187,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 0,
  "links": [],
- "modified": "2026-10-13 16:35:17.016066",
+ "modified": "2026-11-29 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Patient Reach",
  "name": "Portal Enquiry",
