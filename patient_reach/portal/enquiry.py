@@ -116,7 +116,10 @@ def create_enquiry(
 def _read_report():
     """The optional report: (safe file name, bytes), or None. Type is decided by the file's own
     first bytes as well as its extension, and the name the patient chose is not kept."""
-    upload = frappe.request.files.get("report") if getattr(frappe.request, "files", None) else None
+    try:
+        upload = frappe.request.files.get("report")
+    except (RuntimeError, AttributeError):  # no HTTP request: called from code or a test
+        upload = None
     if not upload or not upload.filename:
         return None
     ext = upload.filename.rsplit(".", 1)[-1].lower() if "." in upload.filename else ""
