@@ -41,6 +41,7 @@ from patient_reach.patient_reach.doctype.sparsh_follow_up_tracker.sparsh_follow_
 	check_acceptance,
 	check_calls,
 	is_eligible,
+	last_call_date,
 	latest_eligible_visit,
 	is_required,
 	join_level,
@@ -338,6 +339,41 @@ class TestChangeRequest2026_10_29(UnitTestCase):
 		self.assertFalse(FIELDS["follow_up_status"].get("in_list_view"))
 		self.assertEqual(FIELDS["follow_up_status"].get("in_standard_filter"), 1)
 		self.assertEqual(FIELDS["follow_up_status"].get("reqd"), 1, "a reqd field is offered by the sort selector")
+
+
+class TestLastCallDate(UnitTestCase):
+	"""Deepa Rajesh, 21-Dec-2026: the list shows the actual call date the
+	counsellor entered, before Next Call Due, and the status as entered."""
+
+	def test_latest_actual_date_across_calls(self):
+		values = {"call_1_actual_date": "2026-10-10", "call_2_actual_date": "2026-11-02", "call_3_actual_date": None}
+		self.assertEqual(last_call_date(values), "2026-11-02")
+
+	def test_latest_even_when_entered_out_of_order(self):
+		values = {"call_1_actual_date": "2026-11-20", "call_2_actual_date": "2026-11-02"}
+		self.assertEqual(last_call_date(values), "2026-11-20")
+
+	def test_blank_when_no_call_entered(self):
+		self.assertIsNone(last_call_date({}))
+		self.assertIsNone(last_call_date({"call_1_scheduled_date": "2026-10-10", "call_1_actual_date": ""}))
+
+	def test_date_is_the_one_typed_not_the_scheduled_one(self):
+		values = {"call_1_scheduled_date": "2026-10-10", "call_1_actual_date": "2026-10-14"}
+		self.assertEqual(last_call_date(values), "2026-10-14")
+
+	def test_field_is_in_the_list_before_next_call_due(self):
+		order = META["field_order"]
+		self.assertLess(order.index("last_call_date"), order.index("next_call_date"))
+		self.assertEqual(FIELDS["last_call_date"]["fieldtype"], "Date")
+		self.assertEqual(FIELDS["last_call_date"].get("read_only"), 1)
+		self.assertEqual(FIELDS["last_call_date"].get("in_list_view"), 1)
+
+	def test_list_shows_the_status_as_entered_never_overdue(self):
+		list_js = (Path(__file__).parent / "sparsh_follow_up_tracker_list.js").read_text()
+		self.assertNotIn('__("Overdue")', list_js)
+		self.assertNotIn("next_call_date <", list_js)
+		for status in FIELDS["follow_up_status"]["options"].split("\n"):
+			self.assertIn(f'"{status}"', list_js)
 
 
 class TestNextCallDue(UnitTestCase):

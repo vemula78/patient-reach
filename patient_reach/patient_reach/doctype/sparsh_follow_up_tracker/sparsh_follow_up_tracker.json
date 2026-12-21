@@ -4,7 +4,7 @@
  "autoname": "SFT-.#####",
  "naming_rule": "Expression",
  "creation": "2026-10-06 18:00:00",
- "modified": "2026-10-30 12:00:00",
+ "modified": "2026-12-21 12:00:00",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "description": "Sai Sparsh follow-up of one caregiver over up to three calls. Created from the visit; replaces the Sparsh Follow Up form on the workspace (06-Oct-2026).",
@@ -89,6 +89,7 @@
   "status_section",
   "follow_up_status",
   "column_break_st",
+  "last_call_date",
   "next_call_date",
   "review_reasons"
  ],
@@ -444,6 +445,14 @@
   {
    "fieldname": "column_break_st",
    "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "last_call_date",
+   "fieldtype": "Date",
+   "label": "Last Call Date",
+   "read_only": 1,
+   "in_list_view": 1,
+   "description": "The latest Actual Call Date the counsellor entered across the calls. Set by the system."
   },
   {
    "fieldname": "next_call_date",

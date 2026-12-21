@@ -241,6 +241,16 @@ def next_call_due(values):
 	return None
 
 
+def last_call_date(values):
+	"""The latest Actual Call Date entered across the calls, or None.
+
+	Shown on the list before Next Call Due so the counsellors can count calls
+	by the month they were made (Deepa Rajesh, 21-Dec-2026). It is the date the
+	counsellor typed, not a date the system sets."""
+	dates = [str(values.get(f"call_{n}_actual_date") or "")[:10] for n in CALLS]
+	return max((d for d in dates if d), default=None)
+
+
 def review_reasons(values, events, baseline_level):
 	"""Why a follow-up row goes to the clinical reviewer, or []: a red flag on
 	a call, an event reported on a call, and a qualifying event the baseline
@@ -273,6 +283,7 @@ class SparshFollowupTracker(Document):
 			frappe.throw("<br>".join(_(e) for e in errors))
 		self.update(chained_schedule(values))
 		self.referral_call_date = drl.referral_call_date(self.referral_priority, self.referral_date)
+		self.last_call_date = last_call_date(self.as_dict())
 		self.next_call_date = next_call_due(self.as_dict())
 		for row in self.get("health_events") or []:
 			row.level_4_status = drl.event_level_4(row)
